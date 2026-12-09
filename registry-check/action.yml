@@ -1,0 +1,43 @@
+name: Lace Registry Check
+description: Check the Lace registry artifacts a pull request changes, with no publish credential.
+
+inputs:
+  token:
+    description: >-
+      A read-only Lace service token of the publishing organization
+      (registry:read). Required for visibility org_private, where the check
+      reads the organization's private releases, unless the job sets
+      LACE_TOKEN. Empty: the job's LACE_TOKEN. A public check needs none and
+      sends none, whatever the job sets. A publish needs no token: it is the
+      publish job's own ID token.
+    required: false
+    default: ''
+  visibility:
+    description: >-
+      public or org_private: the registry visibility the manifests publish
+      with. public asks for public releases, with no credential, which
+      versions they hold and validates each module's lace.cloud/ children as
+      a public read resolves them, so an org-private child is refused.
+      org_private checks the author against the token's organization before
+      asking for held versions and needs a token: the token input, or the
+      job's LACE_TOKEN.
+    required: false
+    default: public
+  api-url:
+    description: >-
+      The Lace API whose registry and validator each changed manifest is
+      checked against, and the one the token belongs to.
+    required: false
+    default: https://lace.cloud
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        INPUT_TOKEN: ${{ inputs.token }}
+        LACE_AUTH_URL: ${{ inputs.api-url }}
+        VISIBILITY: ${{ inputs.visibility }}
+        EVENT_NAME: ${{ github.event_name }}
+        BASE: ${{ github.event.pull_request.base.sha }}
+      run: "${GITHUB_ACTION_PATH}/check.sh"
