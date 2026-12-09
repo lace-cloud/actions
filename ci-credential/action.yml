@@ -1,0 +1,42 @@
+name: Lace CI Credential
+description: Give this job a short-lived credential for a team's Kubernetes cluster through Lace, ended when the job ends.
+
+inputs:
+  connection:
+    description: The team's connection to the cluster, by its name or id.
+    required: true
+  identity:
+    description: The runtime identity of that connection the job acts as.
+    required: true
+  organization:
+    description: >-
+      The Lace organization (its slug) the team belongs to. Empty: the job's
+      LACE_ORGANIZATION.
+    required: false
+    default: ''
+  team:
+    description: >-
+      The team whose connection this is, needed only where two teams the job's
+      origin is registered for each have a connection of that name. Empty: the
+      job's LACE_TEAM.
+    required: false
+    default: ''
+  kubeconfig:
+    description: >-
+      Where the kubeconfig is written; a relative path is taken from the
+      workspace. Empty: kubeconfig in the job's temporary directory.
+    required: false
+    default: ''
+  api-url:
+    description: The Lace API the credential is asked of.
+    required: false
+    default: https://lace.cloud
+
+outputs:
+  kubeconfig:
+    description: The kubeconfig's absolute path, which the action also makes the job's KUBECONFIG and KUBE_CONFIG_PATH.
+
+runs:
+  using: node24
+  main: main.mjs
+  post: post.mjs
