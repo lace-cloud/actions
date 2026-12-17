@@ -5,9 +5,10 @@
 #   - its manifest.yaml and README go through `lace registry validate`, the
 #     validator the registry's publish runs, so the check refuses exactly what
 #     a publish refuses for the manifest's content;
-#   - it must carry a version the registry does not hold: `lace registry get`
-#     asks the registry which versions of the manifest's identity it holds,
-#     and a held one is refused, whatever the base branch declares. The
+#   - it must carry a version the registry neither holds nor has withdrawn:
+#     `lace registry get` asks the registry which versions of the manifest's
+#     identity it holds and which it has withdrawn, and either is refused,
+#     whatever the base branch declares: a publish at either is refused. The
 #     identity and version are the ones the validator read from the manifest
 #     (its `-o json` answer), the publish's own parse. A module's identity is
 #     its author, name and system (bundle.system), each system with its own
@@ -86,8 +87,23 @@ use_provider_cache
 
 FAILED=""
 
-# version_unheld <manifest> <validated> — prints nothing and succeeds when
-# the registry holds no version of the release the validator accepted;
+# version_standing <answer> <version> — prints where the registry stands on
+# <version> in <answer>, a `lace registry get -o json` document: `held` when
+# one of the versions it holds is it, `withdrawn` when it is one the Registry
+# has withdrawn (published once, its release no longer in the Registry, and
+# refused by every later publish), `free` otherwise. It is the one decision of
+# whether a version is taken. An answer that carries no list of either fails,
+# so a version is never read as free from a document that does not say.
+version_standing() {
+  printf '%s' "$1" | jq -er --arg v "$2" '
+    if any(.versions[]; .version == $v) then "held"
+    elif any(.withdrawn[]; . == $v) then "withdrawn"
+    else "free" end'
+}
+
+# version_free <manifest> <validated> — prints nothing and succeeds when the
+# registry neither holds nor has withdrawn the version of the release the
+# validator accepted;
 # otherwise prints the summary result and annotates the manifest. <validated>
 # is the manifest's `lace registry validate -o json` answer, the release the
 # publish would publish as the server parsed the manifest: its axis, author,
@@ -103,8 +119,8 @@ FAILED=""
 # for public releases with no credential, or as the organization the manifest's
 # author names (a manifest publishes only under its own organization's slug)
 # with the token.
-version_unheld() {
-  local manifest="$1" validated="$2" axis author name version system artifact identity answer rc held
+version_free() {
+  local manifest="$1" validated="$2" axis author name version system artifact identity answer rc standing
   # jq -e exits 1 when its last output is false or null
   # (https://jqlang.org/manual/v1.7/#invoking-jq, --exit-status), so a
   # missing field, or a module's null system, is an answer naming no release.
@@ -135,20 +151,28 @@ version_unheld() {
   rc=$?
   set -e
   if [ "$rc" -ne 0 ]; then
-    echo "::error file=${manifest}::the registry could not be asked which versions of ${identity} it holds: the read exited ${rc}, and the CLI's message is in the log above." >&2
+    echo "::error file=${manifest}::the registry could not be asked which versions of ${identity} it holds or has withdrawn: the read exited ${rc}, and the CLI's message is in the log above." >&2
     echo "failed: registry read exited ${rc}"
     return 1
   fi
-  if ! held="$(printf '%s' "$answer" | jq -r --arg v "$version" 'any(.versions[]; .version == $v)')"; then
+  if ! standing="$(version_standing "$answer" "$version")"; then
     echo "::error file=${manifest}::the registry's answer for ${identity} could not be read." >&2
     echo "failed: unreadable registry answer"
     return 1
   fi
-  if [ "$held" = true ]; then
-    echo "::error file=${manifest}::$(dirname "$manifest") changed but ${manifest} declares version ${version} of ${identity}, which the registry already holds. A changed directory must carry a version the registry does not hold." >&2
-    echo "failed: version ${version} already published"
-    return 1
-  fi
+  case "$standing" in
+    free) ;;
+    held)
+      echo "::error file=${manifest}::$(dirname "$manifest") changed but ${manifest} declares version ${version} of ${identity}, which the registry already holds. A changed directory must carry a version the registry neither holds nor has withdrawn." >&2
+      echo "failed: version ${version} already published"
+      return 1
+      ;;
+    withdrawn)
+      echo "::error file=${manifest}::$(dirname "$manifest") changed but ${manifest} declares version ${version} of ${identity}, which the Registry withdrew: it was published once, its release is no longer in the Registry, and it cannot be published again. A changed directory must carry a version the registry neither holds nor has withdrawn." >&2
+      echo "failed: version ${version} withdrawn"
+      return 1
+      ;;
+  esac
 }
 
 # check_one <dir> — records whether the directory passes and lets the loop
@@ -173,7 +197,7 @@ check_one() {
     result="failed: registry validate exited ${rc}"
   # The identity the version is asked under is the one the validator just
   # accepted.
-  elif ! refusal="$(version_unheld "$manifest" "$validated")"; then
+  elif ! refusal="$(version_free "$manifest" "$validated")"; then
     problems=1
     result="$refusal"
   fi

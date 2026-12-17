@@ -36,12 +36,14 @@ For each artifact directory the pull request changes, the action requires:
   axis and its runtime shape, the identity fields, and every axis-specific
   rule. A refusal carries the publish's own message in the log and an error
   annotation on the manifest;
-- that it carries a version the registry does not hold. A changed directory
-  must carry a version the registry does not hold: the check asks the
-  registry, with `lace registry get`, which versions of the manifest's
-  identity it holds, and refuses one it already holds — a version published
-  before, a version a branch reverted to, whatever the base branch declares. A
-  version the base branch declares but the registry never published passes.
+- that it carries a version the registry neither holds nor has withdrawn.
+  The check asks the registry, with `lace registry get`, which versions of
+  the manifest's identity it holds and which it has withdrawn, and refuses
+  either: one it holds (a version published before, a version a branch
+  reverted to, whatever the base branch declares), and one it has withdrawn,
+  which was published once, whose release is no longer in the Registry, and
+  which cannot be published again. A version the base branch declares but
+  the registry never published passes.
   The identity and the version are the ones `lace registry validate` read from
   the manifest, the publish's own reading of its YAML in any style it accepts.
   A module's identity is its `author`, `name` and `bundle.system`, its address
@@ -72,7 +74,7 @@ Set `visibility` to the visibility the manifests publish with.
 
 `visibility: public` (the default) needs no credential. The Registry answers
 anyone for its public releases, so the check asks with none: `lace registry
-get --view public` for the versions they hold, and `lace module validate --view public`,
+get --view public` for the versions they hold and the withdrawn ones, and `lace module validate --view public`,
 which resolves each `lace.cloud/` child as a public module's publish does. A
 public module's children must be public, so a public module that calls an
 org-private child fails the check, naming the child. Fork pull requests, which
