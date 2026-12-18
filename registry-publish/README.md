@@ -137,7 +137,9 @@ jobs:
 every action in it shares; `v1.N` never changes. Each `v1.N` installs the
 `lace` release that was current when it was published, after verifying the
 installer's signature under Lace's release-signing key. Pin `@v1.N` to hold a
-release still.
+release still. The commit each `v1.N` tag points at is titled
+`actions v1.N: lace vX.Y.Z`, naming the `lace` release every action of that
+tag installs.
 
 ## License
 

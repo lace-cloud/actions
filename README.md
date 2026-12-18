@@ -11,6 +11,13 @@ The actions are published from the Lace monorepo; changes are made there, not
 here. They are licensed under the Business Source License 1.1: see
 [LICENSE](LICENSE).
 
+## Versions
+
+Each release of this repository is a tag `v1.N`, which never changes, and
+`v1` moves to the newest. The commit each `v1.N` tag points at is titled
+`actions v1.N: lace vX.Y.Z`, naming the `lace` release every action of that
+tag installs. Pin `@v1.N` to hold a release still.
+
 ## Actions
 
 | Action | What it does | Path |

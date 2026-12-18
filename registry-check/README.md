@@ -122,6 +122,14 @@ this check. An in-tree runtime cannot publish privately.
 ## Requirements
 
 - The action runs on `pull_request` and refuses every other event.
+- It finds the changed directories between the pull request's base commit and
+  `GITHUB_SHA`, GitHub's merge of the pull request into its base
+  ([`pull_request`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)),
+  the commit the default checkout checks out, and checks their files as
+  checked out. Keep `actions/checkout`'s default ref: the action fetches the
+  base commit itself and nothing else, so a checkout of another commit, the
+  pull request's head among them, checks files that are not the ones it
+  compared, and fails when the clone does not hold `GITHUB_SHA`.
 - It fetches the pull request's base commit itself, so the default shallow
   checkout is enough; leave `persist-credentials` at its default so it can.
   When it cannot fetch the base it fails, naming the cause.
@@ -137,7 +145,9 @@ this check. An in-tree runtime cannot publish privately.
 every action in it shares; `v1.N` never changes. Each `v1.N` installs the
 `lace` release that was current when it was published, after verifying the
 installer's signature under Lace's release-signing key. Pin `@v1.N` to hold a
-release still.
+release still. The commit each `v1.N` tag points at is titled
+`actions v1.N: lace vX.Y.Z`, naming the `lace` release every action of that
+tag installs.
 
 ## License
 
