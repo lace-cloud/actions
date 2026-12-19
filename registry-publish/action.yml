@@ -19,6 +19,15 @@ inputs:
       changed. For a workflow_dispatch run that republishes it.
     required: false
     default: ''
+  visibility:
+    description: >-
+      The visibility every release this run publishes means: public, which
+      every organization sees, or org_private, which only the organization's
+      members see. A publish naming a visibility its origin's grant does not
+      give is refused and publishes nothing. Empty: the origin's grant
+      decides.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -28,6 +37,7 @@ runs:
         INPUT_ORGANIZATION: ${{ inputs.organization }}
         LACE_AUTH_URL: ${{ inputs.api-url }}
         INPUT_PATH: ${{ inputs.path }}
+        INPUT_VISIBILITY: ${{ inputs.visibility }}
         EVENT_NAME: ${{ github.event_name }}
         CREATED: ${{ github.event.created }}
         BEFORE: ${{ github.event.before }}

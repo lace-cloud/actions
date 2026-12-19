@@ -19,6 +19,9 @@
 #                   lace CLI as LACE_ORGANIZATION
 #   LACE_AUTH_URL   the Lace API to publish to; read by the lace CLI
 #   INPUT_PATH      one manifest directory to publish, instead of the changed ones
+#   INPUT_VISIBILITY  the visibility every publish names (public or
+#                   org_private), or empty, which names none: the origin's
+#                   grant decides
 #   EVENT_NAME, CREATED, BEFORE, GITHUB_SHA   the triggering event
 #
 # Every manifest is tried: a refusal is recorded, the loop goes on, and the
@@ -107,8 +110,9 @@ publish_one() {
 
   # A module publishes its tree, so it is validated first and sent with
   # --path; every other axis sends the manifest alone, and the CLI refuses
-  # an axis Lace does not have. Each invocation stands on its own line so
-  # its argv is checked against the command tree.
+  # an axis Lace does not have. A named visibility is sent with each publish
+  # (the flag takes no empty value). Each invocation stands on its own line
+  # so its argv is checked against the command tree.
   if [ "$axis" = module ]; then
     set +e
     lace module validate --view publication --path "$d"
@@ -119,12 +123,20 @@ publish_one() {
       return 0
     fi
     set +e
-    lace registry register --axis module --manifest "$manifest" --path "$d" --readme "$readme"
+    if [ -n "${INPUT_VISIBILITY:-}" ]; then
+      lace registry register --axis module --manifest "$manifest" --path "$d" --readme "$readme" --visibility "$INPUT_VISIBILITY"
+    else
+      lace registry register --axis module --manifest "$manifest" --path "$d" --readme "$readme"
+    fi
     rc=$?
     set -e
   else
     set +e
-    lace registry register --axis "$axis" --manifest "$manifest" --readme "$readme"
+    if [ -n "${INPUT_VISIBILITY:-}" ]; then
+      lace registry register --axis "$axis" --manifest "$manifest" --readme "$readme" --visibility "$INPUT_VISIBILITY"
+    else
+      lace registry register --axis "$axis" --manifest "$manifest" --readme "$readme"
+    fi
     rc=$?
     set -e
   fi

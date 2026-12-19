@@ -81,6 +81,7 @@ A push that creates a branch publishes every manifest in the repository.
 | `organization` | empty | The organization the artifacts are published under, which a first run presents the job to. Empty: the job's `LACE_ORGANIZATION`. |
 | `api-url` | `https://lace.cloud` | The Lace API to publish to. |
 | `path` | empty | One manifest directory to publish instead of the changed ones. |
+| `visibility` | empty | The visibility every release the run publishes means: `public`, which every organization sees, or `org_private`, which only your organization's members see. A publish naming one its origin's grant does not give is refused (`visibility_not_granted`) and publishes nothing, so the workflow holds your releases to what the repository means whatever grant an admin gives its origin. Empty: the grant decides. |
 
 To republish one directory by hand, give the workflow a `workflow_dispatch`
 trigger and pass the directory as `path`. On a push `inputs.path` is empty, so
@@ -139,7 +140,8 @@ every action in it shares; `v1.N` never changes. Each `v1.N` installs the
 installer's signature under Lace's release-signing key. Pin `@v1.N` to hold a
 release still. The commit each `v1.N` tag points at is titled
 `actions v1.N: lace vX.Y.Z`, naming the `lace` release every action of that
-tag installs.
+tag installs. The [repository's README](https://github.com/lace-cloud/actions#releases)
+lists every `v1.N`, newest first, with that release.
 
 ## License
 
