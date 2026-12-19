@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: lace-cloud/actions/registry-publish@v1
+      - uses: lace-cloud/actions/registry-publish@v2
         with:
           organization: acme
 ```
@@ -97,7 +97,7 @@ row in the job summary naming the pattern, and a `path` one names is refused,
 so a hand republish cannot publish it either.
 
 ```yaml
-      - uses: lace-cloud/actions/registry-publish@v1
+      - uses: lace-cloud/actions/registry-publish@v2
         with:
           organization: acme
           skip: >-
@@ -128,7 +128,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: lace-cloud/actions/registry-publish@v1
+      - uses: lace-cloud/actions/registry-publish@v2
         with:
           organization: acme
           path: ${{ inputs.path }}
@@ -156,14 +156,14 @@ jobs:
 
 ## Versions
 
-`v1` moves to the newest `v1.N` release of `lace-cloud/actions`, one version
-every action in it shares; `v1.N` never changes. Each `v1.N` installs the
+`v2` moves to the newest `v2.N` release of `lace-cloud/actions`, one version
+every action in it shares; `v2.N` never changes. Each `v2.N` installs the
 `lace` release that was current when it was published, after verifying the
-installer's signature under Lace's release-signing key. Pin `@v1.N` to hold a
-release still. The commit each `v1.N` tag points at is titled
-`actions v1.N: lace vX.Y.Z`, naming the `lace` release every action of that
+installer's signature under Lace's release-signing key. Pin `@v2.N` to hold a
+release still. The commit each `v2.N` tag points at is titled
+`actions v2.N: lace vX.Y.Z`, naming the `lace` release every action of that
 tag installs. The [repository's README](https://github.com/lace-cloud/actions#releases)
-lists every `v1.N`, newest first, with that release.
+lists every `v2.N`, newest first, with that release.
 
 ## License
 
