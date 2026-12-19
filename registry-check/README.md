@@ -147,7 +147,8 @@ every action in it shares; `v1.N` never changes. Each `v1.N` installs the
 installer's signature under Lace's release-signing key. Pin `@v1.N` to hold a
 release still. The commit each `v1.N` tag points at is titled
 `actions v1.N: lace vX.Y.Z`, naming the `lace` release every action of that
-tag installs.
+tag installs. The [repository's README](https://github.com/lace-cloud/actions#releases)
+lists every `v1.N`, newest first, with that release.
 
 ## License
 
