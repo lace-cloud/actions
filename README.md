@@ -34,6 +34,7 @@ Each release, newest first, with the `lace` release every action of it installs.
 
 | Release | lace |
 | --- | --- |
+| `v1.17` | `v2.84.0` |
 | `v1.16` | `v2.83.0` |
 | `v1.15` | `v2.83.0` |
 | `v1.14` | `v2.82.0` |
