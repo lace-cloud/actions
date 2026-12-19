@@ -29,6 +29,23 @@
 # credential is asked for: the runner keeps a step's state whether or not
 # the step fails, and the post step (end.sh) ends every credential Lace
 # issued to the job through that lace.
+#
+# Only the job's first use of the action ends the job's credentials, in its
+# post step. The runner runs post steps last in, first out
+# (actions/runner@55f52e57985ab40b2bce0e5747564787525abaae
+# src/Runner.Worker/ExecutionContext.cs:222, :335-369, PostJobSteps a stack
+# each action's post is pushed onto when its main step starts,
+# ActionRunner.cs:111-137; StepsRunner.cs:71, popped once the main steps are
+# done), so the first use's post runs after the post of every step that came
+# after it, and ends nothing a later step's post still uses. The first use
+# marks the job (LACE_CI_CREDENTIAL_ENDS_JOB in GITHUB_ENV, which every later
+# step's environment carries, the step that writes it excepted: "Workflow
+# commands", docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands,
+# fetched 2026-12-19) and its own post (ends=job in GITHUB_STATE, which only
+# this use's post reads), both before the credential is asked for: the
+# runner reads both files whether or not the step fails
+# (ActionRunner.cs:276-283), so a job marked always has the post that ends
+# its credentials.
 
 set -euo pipefail
 
@@ -49,6 +66,10 @@ source "${HERE}/lib/install-lace.sh"
 install_lace
 
 echo "lace_bin=$(dirname "$(command -v lace)")" >> "$GITHUB_STATE"
+if [ -z "${LACE_CI_CREDENTIAL_ENDS_JOB:-}" ]; then
+  echo "LACE_CI_CREDENTIAL_ENDS_JOB=1" >> "$GITHUB_ENV"
+  echo "ends=job" >> "$GITHUB_STATE"
+fi
 
 # An empty input leaves the job's own setting in force, as an unset flag
 # does for the CLI.

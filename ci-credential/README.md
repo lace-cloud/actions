@@ -40,19 +40,27 @@ Where Lace reaches the cluster through its connector, because its API server
 admits only listed addresses or a private network, the action also starts
 the relay kubectl reaches the cluster through (`lace ci relay`). The relay
 writes its proxy into the kubeconfig, outlives the action's step, and ends
-when the job ends. The step prints where the relay's log is, a file of its
-own in the job's temporary directory (`RUNNER_TEMP`), which says why a
+with the job, as below. The step prints where the relay's log is, a file of
+its own in the job's temporary directory (`RUNNER_TEMP`), which says why a
 kubectl call did not reach the cluster. A relay that cannot start fails the
 step with its reason and its log. On a cluster Lace reaches directly,
 nothing is started.
 
-The relay ends with its job, at whichever end comes first: GitHub's runner
-ending the job's processes, by `RUNNER_TRACKING_ID`, for steps it runs on its
-own host; the removal of the job's container, in a container job
-(`container:`); and the runner emptying the job's temporary directory when
-the job ends, which removes the directory the job's credentials are kept in.
-On Windows the relay runs with no console, so a later step's cancel or
-timeout does not end it.
+The relay ends with its job, at whichever end comes first:
+
+- the action's last step, which ends the job's credentials (`lace ci end`),
+  with `lace` v2.84.0 or later; with an earlier `lace`, the relay ends at the
+  first kubectl call after that step;
+- GitHub's runner ending the job's processes, by `RUNNER_TRACKING_ID`, for
+  steps it runs on its own host, unless the runner's process cleanup is off;
+- the removal of the job's container, in a container job (`container:`);
+- the runner emptying the job's temporary directory, which removes the
+  credentials kept there, when the job ends or, where the runner stopped
+  first, when its next job starts.
+
+Where none of these comes, the relay asks Lace for nothing on its own, so
+its credential ends at its hour. On Windows the relay runs with no console,
+so a later step's cancel or timeout does not end it.
 
 ## No secret: a trusted CI origin
 
@@ -102,10 +110,7 @@ When the job ends, whether it passed, failed or was cancelled, the action's
 own last step, `Post` and the step's name, runs `lace ci end`. That ends every
 credential Lace issued to the job, whether or not the job kept it: Lace
 deletes each credential's Secret, and the cluster refuses its token within
-seconds. A job that uses the action twice installs `lace` once: the second
-use runs the one the first installed. Both uses' credentials are ended by the
-first of those last steps, and the other prints "This job holds no CI
-credentials." The runner ends the job's relays as the job ends.
+seconds.
 
 Three cases leave a credential to end at its hour:
 
@@ -114,6 +119,17 @@ Three cases leave a credential to end at its hour:
 - Lace not answering that step, which then fails, naming the error;
 - a job cancelled while a credential is still being issued at the moment that
   step asks Lace.
+
+## Two uses in one job
+
+A job can use the action more than once, for two clusters for example. The
+second use installs nothing: it runs the `lace` the first installed. Only the
+first use's last step ends the job's credentials, every use's among them; a
+later use's last step says so and ends nothing. GitHub's runner runs the last
+steps of a job's actions in the reverse of the order their actions ran
+([actions/runner](https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ExecutionContext.cs#L335-L369),
+a stack), so the first use's runs after the last step of every step that
+came after it, and no credential ends while one of those still uses it.
 
 ## Runners
 
@@ -129,6 +145,21 @@ The action runs where the `lace` CLI is published:
 - **Intel Macs** are refused: no `lace` is published for them.
 - **A self-hosted runner** needs v2.327.0 or later, the first to run `node24`
   actions, with bash and curl.
+
+## A container job
+
+In a container job (`container:`), the action's steps run in the job's
+container, as its root user unless the image names another, so what they
+make in the job's temporary directory (`RUNNER_TEMP`) is root's. GitHub's
+runner empties that directory as its own user, at each job's start and end,
+and leaves what that user may not delete
+([Variables reference](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)).
+So, run as root, the action gives the directory it installs `lace` in,
+`lace-bin`, to the owner of `RUNNER_TEMP`, and `lace ci credential` gives it
+the directory it keeps the job's credentials in, `lace-ci`, with `lace`
+v2.84.0 or later. With an earlier `lace`, `lace-ci` stays root's, and the
+next job on that runner that runs on its host fails to take its credential,
+unable to open that directory.
 
 ## With the CLI
 

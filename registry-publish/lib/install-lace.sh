@@ -50,7 +50,7 @@ MINISIGN_PUBKEY="RWQ1lQVwyfRwZoE5kuVWWrqbg7FTBd6GS4O7VOFp2i8CDpSwvFMIRR/H"
 
 install_lace() {
   local base_url version runner_temp install_dir workdir sudo_cmd digest expected actual installed
-  local pair_attempts pair_attempt pair_reason verify_rc os installer ps
+  local pair_attempts pair_attempt pair_reason verify_rc os installer ps temp_uid temp_gid
 
   base_url="${LACE_BASE_URL:-https://releases.lace.cloud}"
   workdir=""
@@ -207,6 +207,27 @@ install_lace() {
   installed="$(lace version)"
   [ "$installed" = "lace ${version}" ] \
     || die "lace on PATH reports '${installed}', expected 'lace ${version}'"
+
+  # A container job's steps run in its container, as root unless its image
+  # names another user ("Workflow syntax", jobs.<job_id>.container,
+  # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax;
+  # "The default user within a container is root (uid = 0)",
+  # https://docs.docker.com/engine/containers/run/#user), while the runner
+  # empties RUNNER_TEMP as its own user and leaves what that user may not
+  # delete ("Variables reference"). An install directory root keeps would
+  # outlive the job: a later job on the runner would find a lace another job
+  # put there, and could not install its own. So a root install gives the
+  # install directory and what it holds to the owner of RUNNER_TEMP, when
+  # that owner is another user; only a Linux runner runs a container job
+  # ("Workflow syntax"), so the Windows entry has nothing to give.
+  if [ "$installer" = install.sh ] && [ -n "${RUNNER_TEMP:-}" ] && [ "$(id -u)" -eq 0 ]; then
+    read -r _ _ temp_uid temp_gid _ < <(ls -nd -- "$runner_temp") \
+      || die "could not read the owner of ${runner_temp}"
+    if [ "$temp_uid" -ne 0 ]; then
+      chown -R "${temp_uid}:${temp_gid}" "$install_dir" \
+        || die "could not give ${install_dir} to the owner of ${runner_temp} (${temp_uid}:${temp_gid})"
+    fi
+  fi
 
   rm -rf "$workdir"
   echo "install-lace: lace ${version} installed in ${install_dir}"
