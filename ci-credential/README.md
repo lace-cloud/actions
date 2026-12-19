@@ -34,6 +34,26 @@ The action installs the `lace` release Lace pins, after checking its
 signature, takes the credential, and writes a kubeconfig whose user asks that
 `lace` for each fresh credential. Each credential lasts at most an hour.
 
+## A cluster reached through Lace's connector
+
+Where Lace reaches the cluster through its connector, because its API server
+admits only listed addresses or a private network, the action also starts
+the relay kubectl reaches the cluster through (`lace ci relay`). The relay
+writes its proxy into the kubeconfig, outlives the action's step, and ends
+when the job ends. The step prints where the relay's log is, a file of its
+own in the job's temporary directory (`RUNNER_TEMP`), which says why a
+kubectl call did not reach the cluster. A relay that cannot start fails the
+step with its reason and its log. On a cluster Lace reaches directly,
+nothing is started.
+
+The relay ends with its job, at whichever end comes first: GitHub's runner
+ending the job's processes, by `RUNNER_TRACKING_ID`, for steps it runs on its
+own host; the removal of the job's container, in a container job
+(`container:`); and the runner emptying the job's temporary directory when
+the job ends, which removes the directory the job's credentials are kept in.
+On Windows the relay runs with no console, so a later step's cancel or
+timeout does not end it.
+
 ## No secret: a trusted CI origin
 
 The action holds no Lace credential. It signs in with the job's own GitHub
@@ -82,9 +102,10 @@ When the job ends, whether it passed, failed or was cancelled, the action's
 own last step, `Post` and the step's name, runs `lace ci end`. That ends every
 credential Lace issued to the job, whether or not the job kept it: Lace
 deletes each credential's Secret, and the cluster refuses its token within
-seconds. A job that uses the action twice has both steps' credentials ended
-by the first of those last steps, and the other prints "This job holds no CI
-credentials."
+seconds. A job that uses the action twice installs `lace` once: the second
+use runs the one the first installed. Both uses' credentials are ended by the
+first of those last steps, and the other prints "This job holds no CI
+credentials." The runner ends the job's relays as the job ends.
 
 Three cases leave a credential to end at its hour:
 
@@ -136,7 +157,9 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Sign in to the cluster
         shell: bash
-        run: lace ci credential --org acme --connection payments-cluster --identity deploy --kubeconfig "$RUNNER_TEMP/kubeconfig"
+        run: |
+          lace ci credential --org acme --connection payments-cluster --identity deploy --kubeconfig "$RUNNER_TEMP/kubeconfig"
+          lace ci relay --kubeconfig "$RUNNER_TEMP/kubeconfig"
       - name: Deploy
         shell: bash
         run: |
@@ -149,8 +172,11 @@ jobs:
         run: lace ci end
 ```
 
-The [Kubernetes guide](https://lace.cloud/docs/kubernetes) gives the same
-steps with `shell: pwsh`.
+`lace ci relay`, right after `lace ci credential`, starts the relay on a
+cluster Lace reaches through its connector and prints where its log is; on a
+cluster Lace reaches directly it writes nothing and exits 0. The
+[Kubernetes guide](https://lace.cloud/docs/kubernetes) gives the same steps
+with `shell: pwsh`.
 
 ## Versions
 

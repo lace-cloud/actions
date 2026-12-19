@@ -28,6 +28,17 @@ inputs:
       decides.
     required: false
     default: ''
+  skip:
+    description: >-
+      The manifest directories another publisher publishes, which this run
+      leaves alone: patterns separated by whitespace, each naming the
+      directories of as many /-separated segments as it has from the
+      repository's root, each segment matched as a shell pattern, so * never
+      crosses a / (modules/*/lace/* names modules/aws/lace/team-role). A
+      changed directory a pattern names is left out, and a path one names is
+      refused. Empty: every changed directory publishes.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -38,6 +49,7 @@ runs:
         LACE_AUTH_URL: ${{ inputs.api-url }}
         INPUT_PATH: ${{ inputs.path }}
         INPUT_VISIBILITY: ${{ inputs.visibility }}
+        INPUT_SKIP: ${{ inputs.skip }}
         EVENT_NAME: ${{ github.event_name }}
         CREATED: ${{ github.event.created }}
         BEFORE: ${{ github.event.before }}

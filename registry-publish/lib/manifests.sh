@@ -17,9 +17,7 @@
 #   - The directory list is read from fd 3, so `lace` never consumes the
 #     remaining directories from the loop's stdin.
 #
-# The monorepo keeps this file once, in apps/actions/registry/lib/; the render
-# copies it into the lib/ of each registry action it publishes
-# (apps/actions/scripts/render-actions.sh).
+# Each registry action carries this file in its own lib/.
 
 # manifest_top_level <key> — the top-level scalar <key> of the YAML on
 # stdin, without quotes or a trailing comment.

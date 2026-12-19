@@ -2,23 +2,33 @@
 # Checks the registry artifacts a pull request changes, with no publish
 # credential. Each changed manifest directory must pass three checks:
 #
+#   - a module must validate in Lace form with `lace module validate`,
+#     resolving its lace.cloud/ children as its publication's audience does;
+#     it runs first, so the certification the next check reads is the one it
+#     just wrote;
 #   - its manifest.yaml and README go through `lace registry validate`, the
 #     validator the registry's publish runs, so the check refuses exactly what
 #     a publish refuses for the manifest's content;
-#   - it must carry a version the registry neither holds nor has withdrawn:
-#     `lace registry get` asks the registry which versions of the manifest's
-#     identity it holds and which it has withdrawn, and either is refused,
-#     whatever the base branch declares: a publish at either is refused. The
-#     identity and version are the ones the validator read from the manifest
-#     (its `-o json` answer), the publish's own parse. A module's identity is
-#     its author, name and system (bundle.system), each system with its own
-#     versions; any other axis's is its axis, author and name;
-#   - a module must validate in Lace form with `lace module validate`,
-#     resolving its lace.cloud/ children as its publication's audience does.
+#   - its version must stand where a publish of this content succeeds:
+#     `lace registry validate --standing` asks the registry, by the comparison
+#     its publish makes, whether it holds no release at the version (`free`)
+#     or holds this very content (`same`, which a publish answers
+#     `unchanged`), and both pass; a release of other content (`other`) and a
+#     version the Registry withdrew (`withdrawn`) are refused, whatever the
+#     base branch declares, as a publish refuses them. A module's content is
+#     its tree, its Bundle and its lockfile beside the manifest, which the
+#     CLI reads as its publish would send them. The identity and version are
+#     the ones the validator read from the manifest (its `-o json` answer),
+#     the publish's own parse. A module's identity is its author, name and
+#     system (bundle.system), each system with its own versions; any other
+#     axis's is its axis, author and name.
+#
+# A module that fails its validation is still checked by the registry's
+# validator, without its standing: its tree has no certification to send.
 #
 # The audience is the visibility the manifests publish with. `public` needs
 # no credential: the Registry answers anyone for its public releases, so
-# both registry reads carry none (`--view public`) and a public module's org-private child is
+# every registry read carries none (`--view public`) and a public module's org-private child is
 # refused here, by name. `org_private` reads the organization's private rows,
 # so it needs the organization's read-only service token, and the check fails
 # up front without one.
@@ -87,89 +97,64 @@ use_provider_cache
 
 FAILED=""
 
-# version_standing <answer> <version> — prints where the registry stands on
-# <version> in <answer>, a `lace registry get -o json` document: `held` when
-# one of the versions it holds is it, `withdrawn` when it is one the Registry
-# has withdrawn (published once, its release no longer in the Registry, and
-# refused by every later publish), `free` otherwise. It is the one decision of
-# whether a version is taken. An answer that carries no list of either fails,
-# so a version is never read as free from a document that does not say.
-version_standing() {
-  printf '%s' "$1" | jq -er --arg v "$2" '
-    if any(.versions[]; .version == $v) then "held"
-    elif any(.withdrawn[]; . == $v) then "withdrawn"
-    else "free" end'
-}
-
-# version_free <manifest> <validated> — prints nothing and succeeds when the
-# registry neither holds nor has withdrawn the version of the release the
-# validator accepted;
-# otherwise prints the summary result and annotates the manifest. <validated>
-# is the manifest's `lace registry validate -o json` answer, the release the
-# publish would publish as the server parsed the manifest: its axis, author,
-# name, version and, for a module, system (null on every other axis), so
-# the identity asked for is the publish's whatever the YAML's style
-# (`bundle: {system: aws}` reads as a block does: a node's style "is a
-# presentation detail and is not reflected in the serialization tree or
-# representation graph", https://yaml.org/spec/1.2.2/#3231-node-styles).
-# A module is asked for as
-# module/<author>/<name>/<system> and named by its address,
-# lace.cloud/<author>/<name>/<system>; any other axis is asked for and named
-# as <axis>/<author>/<name>. The registry is asked as the audience reads it:
-# for public releases with no credential, or as the organization the manifest's
-# author names (a manifest publishes only under its own organization's slug)
-# with the token.
-version_free() {
-  local manifest="$1" validated="$2" axis author name version system artifact identity answer rc standing
+# version_stands <manifest> <validated> — prints the summary result and
+# succeeds when the version of the release the validator accepted stands
+# where a publish of this content succeeds (`free`, or `same`, which it
+# notes in the log); otherwise prints the summary result and annotates the
+# manifest.
+# <validated> is the manifest's `lace registry validate --standing -o json`
+# answer: the release the publish would publish as the server parsed the
+# manifest, its axis, author, name, version and, for a module, system (null
+# on every other axis), so the identity named is the publish's whatever the
+# YAML's style (`bundle: {system: aws}` reads as a block does: a node's style
+# "is a presentation detail and is not reflected in the serialization tree or
+# representation graph", https://yaml.org/spec/1.2.2/#3231-node-styles), and
+# its standing. A module is named by its address,
+# lace.cloud/<author>/<name>/<system>; any other axis by <axis>/<author>/<name>.
+version_stands() {
+  local manifest="$1" validated="$2" axis author name version system identity standing
   # jq -e exits 1 when its last output is false or null
   # (https://jqlang.org/manual/v1.7/#invoking-jq, --exit-status), so a
-  # missing field, or a module's null system, is an answer naming no release.
+  # missing field, or a module's null system, is an answer naming no release,
+  # and a missing standing one that does not say where it stands: a version is
+  # never read as free from a document that does not say.
   if ! axis="$(printf '%s' "$validated" | jq -er .axis)" \
     || ! author="$(printf '%s' "$validated" | jq -er .author)" \
     || ! name="$(printf '%s' "$validated" | jq -er .name)" \
     || ! version="$(printf '%s' "$validated" | jq -er .version)" \
-    || { [ "$axis" = module ] && ! system="$(printf '%s' "$validated" | jq -er .system)"; }; then
+    || { [ "$axis" = module ] && ! system="$(printf '%s' "$validated" | jq -er .system)"; } \
+    || ! standing="$(printf '%s' "$validated" | jq -er .standing)"; then
     printf '%s\n' "$validated" >&2
-    echo "::error file=${manifest}::the registry validator's answer for ${manifest}, in the log above, names no release the check can read." >&2
+    echo "::error file=${manifest}::the registry validator's answer for ${manifest}, in the log above, names no release and standing the check can read." >&2
     echo "failed: unreadable validate answer"
     return 1
   fi
-  artifact="${axis}/${author}/${name}"
-  identity="$artifact"
+  identity="${axis}/${author}/${name}"
   if [ "$axis" = module ]; then
-    artifact="module/${author}/${name}/${system}"
     identity="lace.cloud/${author}/${name}/${system}"
   fi
-  # Each invocation is the whole of its line, so its argv is checked against
-  # the command tree.
-  set +e
-  if [ "$VISIBILITY" = public ]; then
-    answer="$(lace registry get --view public -o json "$artifact")"
-  else
-    answer="$(lace registry get --org "$author" -o json "$artifact")"
-  fi
-  rc=$?
-  set -e
-  if [ "$rc" -ne 0 ]; then
-    echo "::error file=${manifest}::the registry could not be asked which versions of ${identity} it holds or has withdrawn: the read exited ${rc}, and the CLI's message is in the log above." >&2
-    echo "failed: registry read exited ${rc}"
-    return 1
-  fi
-  if ! standing="$(version_standing "$answer" "$version")"; then
-    echo "::error file=${manifest}::the registry's answer for ${identity} could not be read." >&2
-    echo "failed: unreadable registry answer"
-    return 1
-  fi
   case "$standing" in
-    free) ;;
-    held)
-      echo "::error file=${manifest}::$(dirname "$manifest") changed but ${manifest} declares version ${version} of ${identity}, which the registry already holds. A changed directory must carry a version the registry neither holds nor has withdrawn." >&2
-      echo "failed: version ${version} already published"
+    free)
+      echo "ok"
+      ;;
+    same)
+      echo "registry-check: ${manifest} declares version ${version} of ${identity}, which the registry already holds with this same content; its publish answers unchanged." >&2
+      echo "ok: already published with this content"
+      ;;
+    other)
+      echo "::error file=${manifest}::$(dirname "$manifest") changed but ${manifest} declares version ${version} of ${identity}, which the registry already holds with other content, or under the other visibility. A changed directory must carry a version the registry holds with its same content, or one it does not hold and has not withdrawn." >&2
+      echo "failed: version ${version} already published with other content"
       return 1
       ;;
     withdrawn)
-      echo "::error file=${manifest}::$(dirname "$manifest") changed but ${manifest} declares version ${version} of ${identity}, which the Registry withdrew: it was published once, its release is no longer in the Registry, and it cannot be published again. A changed directory must carry a version the registry neither holds nor has withdrawn." >&2
+      echo "::error file=${manifest}::$(dirname "$manifest") changed but ${manifest} declares version ${version} of ${identity}, which the Registry withdrew: it was published once, its release is no longer in the Registry, and it cannot be published again. A changed directory must carry a version the registry holds with its same content, or one it does not hold and has not withdrawn." >&2
       echo "failed: version ${version} withdrawn"
+      return 1
+      ;;
+    *)
+      printf '%s\n' "$validated" >&2
+      echo "::error file=${manifest}::the registry validator's answer for ${manifest}, in the log above, names a standing the check does not know: ${standing}." >&2
+      echo "failed: unreadable validate answer"
       return 1
       ;;
   esac
@@ -178,29 +163,10 @@ version_free() {
 # check_one <dir> — records whether the directory passes and lets the loop
 # go on to the next one.
 check_one() {
-  local d="$1" manifest axis readme validated verdict rc problems=0 result="ok" refusal
+  local d="$1" manifest axis readme validated verdict rc problems=0 result="ok" standing=yes
   manifest="${d}/manifest.yaml"
   axis="$(manifest_top_level axis < "$manifest")"
   readme="$(manifest_readme "$d")"
-
-  # The refusal's message is the CLI's own and sits in the log above the
-  # annotation: under -o json the CLI reports to stderr, and writes to stdout
-  # its answer, the release it accepted, or on a refusal the failure
-  # document, which the check does not read.
-  set +e
-  validated="$(lace registry validate --visibility "$VISIBILITY" --axis "$axis" --manifest "$manifest" --readme "$readme" -o json)"
-  rc=$?
-  set -e
-  if [ "$rc" -ne 0 ]; then
-    echo "::error file=${manifest}::${manifest} was refused by the registry validator (exit ${rc}); the CLI's message is in the log above." >&2
-    problems=1
-    result="failed: registry validate exited ${rc}"
-  # The identity the version is asked under is the one the validator just
-  # accepted.
-  elif ! refusal="$(version_free "$manifest" "$validated")"; then
-    problems=1
-    result="$refusal"
-  fi
 
   if [ "$axis" = module ]; then
     set +e
@@ -213,15 +179,40 @@ check_one() {
     set -e
     if [ "$rc" -ne 0 ]; then
       problems=1
+      standing=no
       result="failed: module validate exited ${rc}"
     else
       verdict="$(jq -r .verdict "${d}/.lace/verdict.json")"
       if [ "$verdict" != already-lace-style ]; then
         echo "::error file=${manifest}::${d} validates as '${verdict}', not already-lace-style; the lace module validate report above names why and what resolves it." >&2
         problems=1
+        standing=no
         result="failed: certification ${verdict}"
       fi
     fi
+  fi
+
+  # The refusal's message is the CLI's own and sits in the log above the
+  # annotation: under -o json the CLI reports to stderr, and writes to stdout
+  # its answer, the release it accepted and where it stands, or on a refusal
+  # the failure document, which the check does not read. Each invocation is
+  # the whole of its line, so its argv is checked against the command tree.
+  set +e
+  if [ "$standing" = yes ]; then
+    validated="$(lace registry validate --visibility "$VISIBILITY" --axis "$axis" --manifest "$manifest" --readme "$readme" --standing -o json)"
+  else
+    validated="$(lace registry validate --visibility "$VISIBILITY" --axis "$axis" --manifest "$manifest" --readme "$readme" -o json)"
+  fi
+  rc=$?
+  set -e
+  if [ "$rc" -ne 0 ]; then
+    echo "::error file=${manifest}::${manifest} was refused by the registry validator (exit ${rc}); the CLI's message is in the log above." >&2
+    problems=1
+    result="failed: registry validate exited ${rc}"
+  # The standing is read under the identity the validator just accepted; a
+  # directory reaching it has passed every check before it.
+  elif [ "$standing" = yes ] && ! result="$(version_stands "$manifest" "$validated")"; then
+    problems=1
   fi
 
   if [ "$problems" -eq 1 ]; then

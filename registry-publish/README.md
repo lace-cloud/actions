@@ -82,6 +82,28 @@ A push that creates a branch publishes every manifest in the repository.
 | `api-url` | `https://lace.cloud` | The Lace API to publish to. |
 | `path` | empty | One manifest directory to publish instead of the changed ones. |
 | `visibility` | empty | The visibility every release the run publishes means: `public`, which every organization sees, or `org_private`, which only your organization's members see. A publish naming one its origin's grant does not give is refused (`visibility_not_granted`) and publishes nothing, so the workflow holds your releases to what the repository means whatever grant an admin gives its origin. Empty: the grant decides. |
+| `skip` | empty | The manifest directories another publisher publishes, which this run leaves alone (below). Empty: every changed directory publishes. |
+
+### Directories another publisher publishes
+
+A repository can hold directories this workflow does not publish because
+something else does. `skip` names them: patterns separated by whitespace, each
+naming the directories of as many `/`-separated segments as it has from the
+repository's root, each segment matched as a shell pattern (`*` any
+characters, `?` one, `[...]` one of a set), so `*` never crosses a `/`.
+`modules/*/lace/*` names `modules/aws/lace/team-role` and not
+`modules/aws/s3/bucket`. A changed directory a pattern names is left out, its
+row in the job summary naming the pattern, and a `path` one names is refused,
+so a hand republish cannot publish it either.
+
+```yaml
+      - uses: lace-cloud/actions/registry-publish@v1
+        with:
+          organization: acme
+          skip: >-
+            scanners/acme/*
+            modules/*/acme/*
+```
 
 To republish one directory by hand, give the workflow a `workflow_dispatch`
 trigger and pass the directory as `path`. On a push `inputs.path` is empty, so

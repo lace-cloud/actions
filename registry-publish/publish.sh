@@ -22,6 +22,10 @@
 #   INPUT_VISIBILITY  the visibility every publish names (public or
 #                   org_private), or empty, which names none: the origin's
 #                   grant decides
+#   INPUT_SKIP      patterns of the manifest directories another publisher
+#                   publishes, separated by whitespace (skip_pattern_of): a
+#                   changed directory one names is left out, and a path one
+#                   names is refused; empty, none is
 #   EVENT_NAME, CREATED, BEFORE, GITHUB_SHA   the triggering event
 #
 # Every manifest is tried: a refusal is recorded, the loop goes on, and the
@@ -57,11 +61,54 @@ if [ "$HEAD_SHA" != "${GITHUB_SHA:-}" ]; then
   fail "the checked-out commit ${HEAD_SHA} is not the commit that triggered this run (${GITHUB_SHA:-unset}). Remove the ref: input from actions/checkout so the tree published is the tree the run's identity names."
 fi
 
+# The skip patterns, split on whitespace (spaces, tabs and the newlines of a
+# block scalar); `read` expands no pattern against the files here.
+SKIP=()
+read -r -d '' -a SKIP <<<"${INPUT_SKIP:-}" || true
+
+# skip_pattern_of <dir> — prints the skip pattern that names <dir>, a
+# manifest directory's path from the repository's root, and succeeds; fails
+# when none does. A pattern names a directory of as many `/`-separated
+# segments as it has, each segment matching its own as a shell pattern does
+# (`*` any characters, `?` one, `[...]` one of a set), so `*` never crosses a
+# `/`: `modules/*/lace/*` names modules/aws/lace/team-role and not
+# modules/aws/s3/bucket.
+skip_pattern_of() {
+  local pattern i matched
+  local -a segments pattern_segments
+  IFS=/ read -r -a segments <<<"$1"
+  for pattern in ${SKIP[@]+"${SKIP[@]}"}; do
+    IFS=/ read -r -a pattern_segments <<<"$pattern"
+    [ "${#pattern_segments[@]}" -eq "${#segments[@]}" ] || continue
+    matched=1
+    for i in "${!pattern_segments[@]}"; do
+      # shellcheck disable=SC2053 # the right side is a pattern by design
+      if [[ ${segments[$i]} != ${pattern_segments[$i]} ]]; then
+        matched=0
+        break
+      fi
+    done
+    if [ "$matched" -eq 1 ]; then
+      printf '%s\n' "$pattern"
+      return 0
+    fi
+  done
+  return 1
+}
+
 LIST="$(mktemp)"
-trap 'rm -f "$LIST"' EXIT INT TERM
+CHANGED="$(mktemp)"
+trap 'rm -f "$LIST" "$CHANGED"' EXIT INT TERM
 
 if [ -n "${INPUT_PATH:-}" ]; then
   dir="$(manifest_path_guard "$INPUT_PATH")" || exit 1
+  # The directory's own path from the repository's root, whatever the input's
+  # spelling (`./`, a repeated `/`), so a pattern meets the path it names.
+  from_root="$(git -C "$dir" rev-parse --show-prefix)"
+  from_root="${from_root%/}"
+  if pattern="$(skip_pattern_of "$from_root")"; then
+    fail "path '${INPUT_PATH}' is ${from_root}, which skip names (${pattern}): another publisher publishes it."
+  fi
   printf '%s\0' "$dir" > "$LIST"
 else
   if [ "$EVENT_NAME" != push ]; then
@@ -72,15 +119,34 @@ else
   # it as "everything changed" would republish the world, and as "nothing
   # changed" would publish nothing.
   if [ "${CREATED:-}" = true ] || [ "${BEFORE:-}" = "$ZERO_SHA" ]; then
-    manifest_paths_all | manifest_dirs_of_paths > "$LIST"
+    manifest_paths_all | manifest_dirs_of_paths > "$CHANGED"
   else
     [ -n "${BEFORE:-}" ] || fail "the push event names no before commit."
     manifest_ensure_commit "$BEFORE" "the commit this push started from" || exit 1
-    manifest_paths_changed "$BEFORE" "$GITHUB_SHA" | manifest_dirs_of_paths > "$LIST"
+    manifest_paths_changed "$BEFORE" "$GITHUB_SHA" | manifest_dirs_of_paths > "$CHANGED"
   fi
 fi
 
 manifest_summary_start "Lace registry publish"
+
+# keep_unskipped <dir> — adds a changed directory no skip pattern names to the
+# list; one a pattern names is left out, its row saying who publishes it.
+keep_unskipped() {
+  local pattern
+  if pattern="$(skip_pattern_of "$1")"; then
+    echo "registry-publish: ${1} is left out: skip names it (${pattern}), so another publisher publishes it."
+    manifest_summary_row "${1}/manifest.yaml" "$(manifest_top_level axis < "${1}/manifest.yaml")" "skipped: ${pattern}"
+  else
+    printf '%s\0' "$1" >> "$LIST"
+  fi
+}
+if [ -z "${INPUT_PATH:-}" ]; then
+  manifest_for_each "$CHANGED" keep_unskipped
+  if [ -s "$CHANGED" ] && [ ! -s "$LIST" ]; then
+    echo "registry-publish: skip names every manifest directory the push changed; nothing to publish."
+    exit 0
+  fi
+fi
 
 if [ ! -s "$LIST" ]; then
   echo "registry-publish: the push changed no manifest directory; nothing to publish."
