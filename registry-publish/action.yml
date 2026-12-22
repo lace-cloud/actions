@@ -34,7 +34,7 @@ inputs:
       leaves alone: patterns separated by whitespace, each naming the
       directories of as many /-separated segments as it has from the
       repository's root, each segment matched as a shell pattern, so * never
-      crosses a / (modules/*/lace/* names modules/aws/lace/team-role). A
+      crosses a / (modules/*/lace/* names modules/aws/lace/deployment-role). A
       changed directory a pattern names is left out, and a path one names is
       refused. Empty: every changed directory publishes.
     required: false

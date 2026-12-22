@@ -91,7 +91,7 @@ something else does. `skip` names them: patterns separated by whitespace, each
 naming the directories of as many `/`-separated segments as it has from the
 repository's root, each segment matched as a shell pattern (`*` any
 characters, `?` one, `[...]` one of a set), so `*` never crosses a `/`.
-`modules/*/lace/*` names `modules/aws/lace/team-role` and not
+`modules/*/lace/*` names `modules/aws/lace/deployment-role` and not
 `modules/aws/s3/bucket`. A changed directory a pattern names is left out, its
 row in the job summary naming the pattern, and a `path` one names is refused,
 so a hand republish cannot publish it either.

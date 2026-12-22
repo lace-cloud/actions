@@ -71,7 +71,7 @@ read -r -d '' -a SKIP <<<"${INPUT_SKIP:-}" || true
 # when none does. A pattern names a directory of as many `/`-separated
 # segments as it has, each segment matching its own as a shell pattern does
 # (`*` any characters, `?` one, `[...]` one of a set), so `*` never crosses a
-# `/`: `modules/*/lace/*` names modules/aws/lace/team-role and not
+# `/`: `modules/*/lace/*` names modules/aws/lace/deployment-role and not
 # modules/aws/s3/bucket.
 skip_pattern_of() {
   local pattern i matched
